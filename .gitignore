@@ -1,0 +1,4 @@
+*.key
+*.pem
+generated-variables.json
+.DS_Store

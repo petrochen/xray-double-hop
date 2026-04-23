@@ -1,0 +1,54 @@
+{
+  "log": {"loglevel": "warning"},
+  "inbounds": [
+    {
+      "listen": "0.0.0.0",
+      "port": 443,
+      "tag": "direct-in",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {"id": "REPLACE-WITH-USER-UUID", "email": "user@vpn"}
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "xhttpSettings": {"path": "/REPLACE-DIRECT-PATH"},
+        "realitySettings": {
+          "dest": "127.0.0.1:9443",
+          "serverNames": ["REPLACE-YOUR-DOMAIN"],
+          "privateKey": "REPLACE-DIRECT-PRIVATE-KEY",
+          "shortIds": ["REPLACE-DIRECT-SHORT-ID"]
+        }
+      }
+    },
+    {
+      "listen": "0.0.0.0",
+      "port": 8443,
+      "tag": "bridge-in",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {"id": "REPLACE-BRIDGE-UUID", "email": "bridge@vpn"}
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "xhttpSettings": {"path": "/REPLACE-EGRESS-PATH"},
+        "realitySettings": {
+          "dest": "127.0.0.1:9443",
+          "serverNames": ["REPLACE-YOUR-DOMAIN"],
+          "privateKey": "REPLACE-EGRESS-PRIVATE-KEY",
+          "shortIds": ["REPLACE-EGRESS-SHORT-ID"]
+        }
+      }
+    }
+  ],
+  "outbounds": [
+    {"protocol": "freedom", "tag": "direct"}
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "log": {"loglevel": "warning"},
+  "inbounds": [{
+    "listen": "0.0.0.0",
+    "port": 443,
+    "tag": "client-in",
+    "protocol": "vless",
+    "settings": {
+      "clients": [
+        {"id": "REPLACE-WITH-USER-UUID", "email": "user@vpn"}
+      ],
+      "decryption": "none"
+    },
+    "streamSettings": {
+      "network": "xhttp",
+      "security": "reality",
+      "xhttpSettings": {"path": "/REPLACE-BRIDGE-PATH"},
+      "realitySettings": {
+        "dest": "www.sberbank.ru:443",
+        "serverNames": ["www.sberbank.ru"],
+        "privateKey": "REPLACE-WITH-BRIDGE-PRIVATE-KEY",
+        "shortIds": ["REPLACE-BRIDGE-SHORT-ID"]
+      }
+    }
+  }],
+  "outbounds": [
+    {
+      "tag": "foreign-egress",
+      "protocol": "vless",
+      "settings": {
+        "vnext": [{
+          "address": "REPLACE-EGRESS-IP",
+          "port": 8443,
+          "users": [{"id": "REPLACE-BRIDGE-UUID", "encryption": "none"}]
+        }]
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "reality",
+        "xhttpSettings": {"path": "/REPLACE-EGRESS-PATH"},
+        "realitySettings": {
+          "fingerprint": "chrome",
+          "serverName": "REPLACE-EGRESS-SNI",
+          "publicKey": "REPLACE-EGRESS-PUBLIC-KEY",
+          "shortId": "REPLACE-EGRESS-SHORT-ID"
+        }
+      }
+    },
+    {"protocol": "freedom", "tag": "direct"},
+    {"protocol": "blackhole", "tag": "block"}
+  ],
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {"type": "field", "ip": ["geoip:private"], "outboundTag": "direct"},
+      {"type": "field", "domain": ["geosite:category-ru"], "outboundTag": "direct"},
+      {"type": "field", "ip": ["geoip:ru"], "outboundTag": "direct"},
+      {"type": "field", "network": "tcp,udp", "outboundTag": "foreign-egress"}
+    ]
+  }
+}

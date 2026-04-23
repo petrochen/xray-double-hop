@@ -1,10 +1,10 @@
 # Xray Double-Hop: VLESS+XHTTP+Reality Chain Proxy
 
-Production-tested architecture for bypassing Russian TSPU (DPI) using a domestic entry node chained to a foreign egress. Verified working as of April 2026.
+Production-tested architecture for bypassing state DPI in censored regions using a domestic entry node chained to a foreign egress. Verified working as of April 2026.
 
 ## Problem
 
-Russian TSPU blocks foreign VPS IPs at the ASN level. Direct `client → foreign_server` connections fail regardless of protocol or transport obfuscation. Additionally:
+The national DPI system blocks foreign VPS IPs at the ASN level. Direct `client → foreign_server` connections fail regardless of protocol or transport obfuscation. Additionally:
 
 - **TCP+Vision padding** is fingerprinted via static parameters ([Xray-core#5332](https://github.com/XTLS/Xray-core/issues/5332))
 - **Downstream freeze** occurs on TCP/TLS connections to suspicious foreign IPs after ~15-20KB ([Xray-core#4846](https://github.com/XTLS/Xray-core/issues/4846))
@@ -13,9 +13,9 @@ Russian TSPU blocks foreign VPS IPs at the ASN level. Direct `client → foreign
 ## Solution
 
 ```
-Client (RU) ──XHTTP+Reality──► RU Bridge (Yandex Cloud) ──XHTTP+Reality──► Foreign Egress ──► Internet
+Client ──XHTTP+Reality──► Domestic Bridge ──XHTTP+Reality──► Foreign Egress ──► Internet
                 :443                                           :8443
-          SNI: sberbank.ru                               SNI: your.domain
+          SNI: popular-domestic-site.example             SNI: your.domain
      ISP sees: domestic HTTPS                      Bridge→Egress: separate Reality session
 ```
 
@@ -27,7 +27,7 @@ XHTTP is the current baseline transport in the Xray ecosystem. From [Discussion 
 
 | Transport  | Issue                                                                                                                                                                           |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TCP+Vision | Static padding fingerprinted by TSPU. `flow: xtls-rprx-vision` breaks in bridge scenarios ([#2664](https://github.com/XTLS/Xray-core/issues/2664): `tls: bad record MAC`)       |
+| TCP+Vision | Static padding fingerprinted by state DPI. `flow: xtls-rprx-vision` breaks in bridge scenarios ([#2664](https://github.com/XTLS/Xray-core/issues/2664): `tls: bad record MAC`)  |
 | WebSocket  | WS upgrade handshake is trivially detectable                                                                                                                                    |
 | gRPC       | Connection cancellation issues under load; less mature than XHTTP                                                                                                               |
 | **XHTTP**  | HTTP POST/GET request-response pattern. Indistinguishable from normal H2 traffic. No `flow` needed. Default mode for Reality is `stream-one` (bidirectional, single connection) |
@@ -36,13 +36,13 @@ Key: XHTTP with Reality defaults to `stream-one` mode. `packet-up` is for CDN/mi
 
 ## Architecture Decisions
 
-| Decision                     | Rationale                                                                                                                                                                         | Source                                                                                     |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Domestic entry node          | TSPU does not inspect domestic-to-domestic traffic at the same level                                                                                                              | [#5332](https://github.com/XTLS/Xray-core/issues/5332): _"chain through Russia works"_     |
-| No Vision flow               | Architecturally incompatible with XHTTP (HTTP-layer vs TLS-layer). Breaks in bridge outbound.                                                                                     | [#2664](https://github.com/XTLS/Xray-core/issues/2664), official examples use `"flow": ""` |
-| Thin client, fat bridge      | Routing logic on bridge, not client. Reduces iOS memory pressure ([#4422](https://github.com/XTLS/Xray-core/issues/4422), [#5344](https://github.com/XTLS/Xray-core/issues/5344)) | [Xray-examples](https://github.com/XTLS/Xray-examples) patterns                            |
-| Self-steal Reality on egress | Egress serves a real TLS cert (Let's Encrypt) via nginx. Reality proxies handshake to localhost. DPI sees SNI matching the IP's actual domain.                                    | [Discussion #4849](https://github.com/XTLS/Xray-core/discussions/4849)                     |
-| Separate keys per hop        | Compromise of one hop's keys doesn't affect the other. Bridge UUID ≠ client UUIDs.                                                                                                | Security baseline                                                                          |
+| Decision                     | Rationale                                                                                                                                                                         | Source                                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Domestic entry node          | The national DPI system does not inspect domestic-to-domestic traffic at the same level                                                                                           | [#5332](https://github.com/XTLS/Xray-core/issues/5332): _"chain through a domestic server works"_ |
+| No Vision flow               | Architecturally incompatible with XHTTP (HTTP-layer vs TLS-layer). Breaks in bridge outbound.                                                                                     | [#2664](https://github.com/XTLS/Xray-core/issues/2664), official examples use `"flow": ""`        |
+| Thin client, fat bridge      | Routing logic on bridge, not client. Reduces iOS memory pressure ([#4422](https://github.com/XTLS/Xray-core/issues/4422), [#5344](https://github.com/XTLS/Xray-core/issues/5344)) | [Xray-examples](https://github.com/XTLS/Xray-examples) patterns                                   |
+| Self-steal Reality on egress | Egress serves a real TLS cert (Let's Encrypt) via nginx. Reality proxies handshake to localhost. DPI sees SNI matching the IP's actual domain.                                    | [Discussion #4849](https://github.com/XTLS/Xray-core/discussions/4849)                            |
+| Separate keys per hop        | Compromise of one hop's keys doesn't affect the other. Bridge UUID ≠ client UUIDs.                                                                                                | Security baseline                                                                                 |
 
 ## Quick Reference
 
@@ -71,7 +71,7 @@ From [Discussion #4849](https://github.com/XTLS/Xray-core/discussions/4849) and 
 - OCSP stapling preferred (non-OCSP targets cause camouflage issues)
 - Must not be redirect-only
 - Must be geographically plausible for the server's IP/ASN
-- Bridge: popular domestic domain (sberbank.ru, gosuslugi.ru)
+- Bridge: a popular domestic HTTPS site (high-traffic, TLS 1.3 + H2)
 - Egress: your own domain with DNS A record pointing to egress IP
 
 Test: `xray tls ping <domain>` or `curl -sI --http2 https://<domain>` — verify H2 and 200/301.
@@ -83,7 +83,7 @@ Test: `xray tls ping <domain>` or `curl -sI --http2 https://<domain>` — verify
 - [docs/transport.md](docs/transport.md) — XHTTP+Reality protocol details, modes, key generation
 - [docs/bridge-setup.md](docs/bridge-setup.md) — Bridge server setup (with routing and geodata)
 - [docs/egress-setup.md](docs/egress-setup.md) — Egress server setup (self-steal, dual inbound)
-- [docs/anti-censorship.md](docs/anti-censorship.md) — TSPU threat model, countermeasures, escalation
+- [docs/anti-censorship.md](docs/anti-censorship.md) — DPI threat model, countermeasures, escalation
 - [docs/clients.md](docs/clients.md) — Client apps (v2rayNG, Happ, INCY) and config format
 - [docs/troubleshooting.md](docs/troubleshooting.md) — Diagnostics and common issues
 

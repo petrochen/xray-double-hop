@@ -25,7 +25,7 @@ vless://<UUID>@<HOST>:<PORT>?<params>#<label>
 Full example:
 
 ```
-vless://7dd93a3e-27dc-440b-9a4c-1fc84809b54f@51.250.73.78:443?encryption=none&type=xhttp&path=%2Fabc123def456&security=reality&sni=www.sberbank.ru&fp=chrome&pbk=NHhWqoS6jFn2rBp1cXeKmA4tTzYuVwOsIdJgPqRbCE0&sid=1844c8b2c38418c9&mode=auto#Bridge-LT
+vless://7dd93a3e-27dc-440b-9a4c-1fc84809b54f@<BRIDGE-IP>:443?encryption=none&type=xhttp&path=%2Fabc123def456&security=reality&sni=popular-domestic-site.example&fp=chrome&pbk=NHhWqoS6jFn2rBp1cXeKmA4tTzYuVwOsIdJgPqRbCE0&sid=1844c8b2c38418c9&mode=auto#Bridge
 ```
 
 ### Parameter Reference
@@ -82,7 +82,7 @@ Both engines implement XHTTP, but with differences that matter for debugging:
     "xhttpSettings": { "path": "/abc123", "mode": "auto" },
     "realitySettings": {
       "fingerprint": "chrome",
-      "serverName": "www.sberbank.ru",
+      "serverName": "popular-domestic-site.example",
       "publicKey": "<pbk>",
       "shortId": "<sid>"
     }
@@ -96,7 +96,7 @@ Both engines implement XHTTP, but with differences that matter for debugging:
 {
   "tls": {
     "enabled": true,
-    "server_name": "www.sberbank.ru",
+    "server_name": "popular-domestic-site.example",
     "utls": { "enabled": true, "fingerprint": "chrome" },
     "reality": {
       "enabled": true,

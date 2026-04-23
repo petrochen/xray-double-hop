@@ -2,12 +2,12 @@
 
 ## Transport Selection Rationale
 
-| Transport    | Status              | Notes                                                                                                                                            |
-| ------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| TCP + Vision | Deprecated for RF   | Static Vision padding fingerprinted by TSPU DPI at the packet-length distribution level ([#5332](https://github.com/XTLS/Xray-core/issues/5332)) |
-| WebSocket    | Functional, fragile | WS handshake (101 Upgrade + `Sec-WebSocket-Key`) is trivially detectable; many middleboxes terminate WS for inspection                           |
-| gRPC         | Functional          | Less stable under TSPU; HTTP/2 GOAWAY frames and connection cancellation expose long-lived multiplexed streams                                   |
-| **XHTTP**    | **Recommended**     | Short-lived HTTP/1.1 or HTTP/2 request/response cycles; statistically indistinguishable from CDN or API traffic                                  |
+| Transport    | Status              | Notes                                                                                                                                             |
+| ------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TCP + Vision | Deprecated          | Static Vision padding fingerprinted by state DPI at the packet-length distribution level ([#5332](https://github.com/XTLS/Xray-core/issues/5332)) |
+| WebSocket    | Functional, fragile | WS handshake (101 Upgrade + `Sec-WebSocket-Key`) is trivially detectable; many middleboxes terminate WS for inspection                            |
+| gRPC         | Functional          | Less stable under DPI; HTTP/2 GOAWAY frames and connection cancellation expose long-lived multiplexed streams                                     |
+| **XHTTP**    | **Recommended**     | Short-lived HTTP/1.1 or HTTP/2 request/response cycles; statistically indistinguishable from CDN or API traffic                                   |
 
 XHTTP is the current active development direction for Xray-core. Full design rationale and implementation notes: [Discussion #4113](https://github.com/XTLS/Xray-core/discussions/4113).
 
@@ -55,7 +55,7 @@ Reality is an alternative to TLS-in-TLS (which was the Vision approach). Instead
 ```
 Client                          Xray Server (Reality)              Real SNI Target
   |                                    |                                  |
-  |-- ClientHello (SNI=target.ru) ---> |                                  |
+  |-- ClientHello (SNI=target.example) -> |                                |
   |                                    |-- ClientHello (forwarded) ------> |
   |                                    |<-- ServerHello + Cert ----------- |
   |                                    |                                  |
@@ -65,16 +65,16 @@ Client                          Xray Server (Reality)              Real SNI Targ
   | [If shortId absent: proxy transparently to real target]              |
   |                                    |                                  |
   |<-- ServerHello (Real cert) ------- |                                  |
-  |<-- Certificate (target.ru) ------- |                                  |
+  |<-- Certificate (target.example) --- |                                  |
   |=== TLS 1.3 session established ===|                                  |
   |--- VLESS frames (XHTTP bodies) -->|                                  |
 ```
 
 Key properties:
 
-- The **certificate presented to the client is the real certificate** from the SNI target (e.g., `www.sberbank.ru`). This certificate is valid, signed by a trusted CA, and passes standard verification.
+- The **certificate presented to the client is the real certificate** from the SNI target (e.g., a popular domestic HTTPS site). This certificate is valid, signed by a trusted CA, and passes standard verification.
 - The x25519 keypair (`privateKey`/`publicKey`) is used for **out-of-band recognition**: the client encodes the `shortId` in a TLS extension field (session ticket or similar), which Xray uses to distinguish its own clients from real TLS clients without breaking the handshake.
-- A DPI system that performs TLS inspection (certificate pinning, JA3/JA4 fingerprinting) will see a valid TLS 1.3 connection to a legitimate Russian domain. It cannot distinguish this from a real browser visit.
+- A DPI system that performs TLS inspection (certificate pinning, JA3/JA4 fingerprinting) will see a valid TLS 1.3 connection to a legitimate domestic domain. It cannot distinguish this from a real browser visit.
 
 ### x25519 Key Exchange Role
 
@@ -82,7 +82,7 @@ The x25519 keypair serves a different purpose than standard ECDH in TLS:
 
 - The **server's public key** is embedded in the client config and in the `vless://` URL as `pbk=`.
 - The **short ID** (`sid=`) acts as a session discriminator — Xray uses it to confirm the connection is from a legitimate Xray client, not a scanner or DPI probe.
-- Changing the keypair requires updating all client configurations. Rotate keys if you suspect the private key is compromised or if TSPU begins targeting your specific fingerprint.
+- Changing the keypair requires updating all client configurations. Rotate keys if you suspect the private key is compromised or if the national DPI system begins targeting your specific fingerprint.
 
 ---
 
@@ -98,7 +98,7 @@ ALPN (Application-Layer Protocol Negotiation, RFC 7301) is negotiated inside the
 Verify your SNI target actually supports TLS 1.3 + H2:
 
 ```bash
-openssl s_client -connect www.sberbank.ru:443 -alpn h2 -tls1_3 2>&1 | grep -E "Protocol|ALPN"
+openssl s_client -connect popular-domestic-site.example:443 -alpn h2 -tls1_3 2>&1 | grep -E "Protocol|ALPN"
 # Expected:
 #   Protocol  : TLSv1.3
 #   ALPN protocol: h2
@@ -230,20 +230,20 @@ openssl rand -hex 8 | sed 's/^/\//'
 # Result: /a1b2c3d4e5f67890
 ```
 
-### SNI Domain Selection: Bridge (Russian IP)
+### SNI Domain Selection: Bridge (Domestic IP)
 
-The SNI domain must be hosted on infrastructure that Russian ISPs would expect to see traffic to from a Russian IP. Criteria:
+The SNI domain must be hosted on infrastructure that local ISPs would expect to see traffic to from a domestic IP. Criteria:
 
 - TLS 1.3 support (required — Reality requires TLS 1.3)
 - HTTP/2 support (strongly preferred — matches `chrome` fingerprint ALPN)
-- Genuine Russian domain on Russian CDN or hosting
+- Genuine domestic domain on domestic CDN or hosting
 - No redirect-only (must serve actual TLS content, not just redirect to www)
 - High traffic volume (reduces conspicuousness of your traffic pattern)
 
-Test from the bridge server:
+Test from the bridge server (replace with actual popular domestic sites in your region):
 
 ```bash
-for d in www.sberbank.ru www.gosuslugi.ru www.wildberries.ru www.ozon.ru; do
+for d in popular-domestic-site.example another-domestic-site.example; do
   proto=$(curl -sI --max-time 5 --http2 -o /dev/null -w "%{http_version}" "https://$d" 2>/dev/null)
   code=$(curl -sI --max-time 5 -o /dev/null -w "%{http_code}" "https://$d" 2>/dev/null)
   tls13=$(openssl s_client -connect "$d:443" -tls1_3 2>&1 | grep -c "TLSv1.3")
@@ -251,7 +251,7 @@ for d in www.sberbank.ru www.gosuslugi.ru www.wildberries.ru www.ozon.ru; do
 done
 ```
 
-Confirmed working candidates (as of 2026): `www.sberbank.ru`, `www.gosuslugi.ru`, `www.wildberries.ru`, `www.ozon.ru`.
+Select a domain with `HTTP/2` and `CODE=200` or `CODE=301` that is plausible for traffic from your bridge server's IP/ASN.
 
 ### SNI Domain Selection: Egress (Self-Steal)
 

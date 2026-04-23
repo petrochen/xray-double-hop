@@ -1,12 +1,12 @@
-# RU Bridge Server Setup
+# Domestic Bridge Server Setup
 
 ## Role in the Architecture
 
-The bridge is a VPS inside Russia. Clients connect to it on port 443 using VLESS+XHTTP+Reality. The bridge terminates the client-facing VLESS session and forwards all traffic to the foreign egress server via a second VLESS+XHTTP+Reality tunnel. From the Russian ISP's perspective, the client is making HTTPS requests to a Russian IP — the actual destination is never visible.
+The bridge is a VPS inside the censored region. Clients connect to it on port 443 using VLESS+XHTTP+Reality. The bridge terminates the client-facing VLESS session and forwards all traffic to the foreign egress server via a second VLESS+XHTTP+Reality tunnel. From the local ISP's perspective, the client is making HTTPS requests to a domestic IP — the actual destination is never visible.
 
 ## Requirements
 
-- VPS in Russia: Yandex Cloud, Selectel, VDS.ru, TimeWeb, REG.ru
+- VPS in the censored region (use a domestic cloud provider: e.g., domestic cloud, local VDS providers)
 - Ubuntu 20.04+ or Debian 11+ (systemd required for the service unit)
 - Port 443 available (not occupied by nginx or any other listener)
 - At least 1 vCPU, 512 MB RAM — Xray is lightweight
@@ -41,16 +41,16 @@ curl -sL -o /usr/local/share/xray/geosite.dat \
   https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat
 ```
 
-Why v2fly databases instead of the official Xray ones: the v2fly community databases have more granular `geosite:category-ru` entries covering Russian CDNs, payment systems, and government domains — important for correct split routing on the bridge.
+Why v2fly databases instead of the official Xray ones: the v2fly community databases have more granular `geosite:category-ru` entries covering domestic CDNs, payment systems, and government domains — important for correct split routing on the bridge.
 
 Without these files, any routing rule referencing `geoip:ru` or `geosite:category-ru` will silently fail and all traffic will hit the default (last) outbound rule.
 
 ## Step 3: Select the SNI Domain
 
-The Reality `dest` must point to a live TLS 1.3 server that would plausibly receive connections from a Russian IP. Run this from the bridge server — not from your local machine:
+The Reality `dest` must point to a live TLS 1.3 server that would plausibly receive connections from a domestic IP. Run this from the bridge server — not from your local machine:
 
 ```bash
-for d in www.sberbank.ru www.gosuslugi.ru www.wildberries.ru www.ozon.ru; do
+for d in popular-domestic-site.example another-domestic-site.example; do
   h2=$(curl -sI --max-time 5 --http2 -o /dev/null -w "%{http_version}" "https://$d" 2>/dev/null)
   code=$(curl -sI --max-time 5 -o /dev/null -w "%{http_code}" "https://$d" 2>/dev/null)
   echo "$d  HTTP/$h2  CODE=$code"
@@ -188,11 +188,11 @@ When a routing rule references IP-based matchers (`geoip:ru`) but the traffic ca
 **Routing rule order (evaluated top-to-bottom, first match wins)**
 
 1. `geoip:private` → `direct`: RFC 1918 addresses (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) and loopback go direct. Prevents routing bridge's own internal traffic through egress.
-2. `geosite:category-ru` → `direct`: Russian domains (based on v2fly community list) go direct. This is the primary split-routing mechanism. Covers Yandex, VK, Sberbank, government domains, Russian CDNs.
-3. `geoip:ru` → `direct`: Russian IP ranges (RIPE NCC allocated to Russia) go direct. Catches IPs not covered by domain rules — e.g., a service with a non-.ru domain hosted on Russian infrastructure.
+2. `geosite:category-ru` → `direct`: Domestic domains (based on v2fly community list) go direct. This is the primary split-routing mechanism. Covers domestic CDNs, payment systems, and government domains.
+3. `geoip:ru` → `direct`: Domestic IP ranges go direct. Catches IPs not covered by domain rules — e.g., a service with a non-domestic-TLD domain hosted on domestic infrastructure.
 4. `network: tcp,udp` → `foreign-egress`: Catch-all. All remaining traffic goes through the double-hop to egress.
 
-**Why direct routing for Russian resources matters**: Without it, traffic to Russian sites would traverse bridge→egress→back to Russia, adding unnecessary latency and making the traffic pattern suspicious (Russian IP connecting to foreign VPS which then connects back to Russian servers).
+**Why direct routing for domestic resources matters**: Without it, traffic to domestic sites would traverse bridge→egress→back to the censored region, adding unnecessary latency and making the traffic pattern suspicious (domestic IP connecting to foreign VPS which then connects back to domestic servers).
 
 ## Step 6: Start and Enable
 

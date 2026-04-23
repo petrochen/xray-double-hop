@@ -199,7 +199,7 @@ openssl s_client -connect vpn.example.com:9443 2>&1 | grep -E "notAfter|Verify"
 
 ## Symptom: Telegram blocked, other traffic works
 
-Telegram's IP ranges are blocked at the ISP level in some Russian regions. If bridge routing sends Telegram traffic `direct` (e.g., because a routing rule matches Telegram's IP as `geoip:ru` — which it isn't, but geosite misclassification is possible), Telegram connections fail.
+Telegram's IP ranges are blocked at the ISP level in some censored regions. If bridge routing sends Telegram traffic `direct` (e.g., because a routing rule matches Telegram's IP as `geoip:ru` — which it isn't, but geosite misclassification is possible), Telegram connections fail.
 
 Verify Telegram is going through egress:
 
@@ -245,7 +245,7 @@ ping <egress-ip>
 ping 1.1.1.1
 ```
 
-If bridge→egress RTT is high (>150ms): the egress is geographically far. European egress is optimal for Russian clients. US egress adds 100–150ms.
+If bridge→egress RTT is high (>150ms): the egress is geographically far. Choose an egress geographically close to your bridge. Cross-continental pairings add 100–150ms.
 
 If bridge→egress RTT is normal but throughput is poor: check TCP congestion window. XHTTP `stream-one` uses a single TCP stream — throughput is bounded by `min(cwnd_bridge_client, cwnd_bridge_egress)`. A path with packet loss causes exponential cwnd backoff.
 

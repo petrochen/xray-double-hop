@@ -2,7 +2,7 @@
 
 ## Role in the Architecture
 
-The egress server is the exit node: it receives traffic forwarded from the bridge, decapsulates the VLESS tunnel, and sends it to the open internet as `freedom` (direct). It also accepts direct VLESS connections from clients outside Russia (or clients who choose to bypass the bridge for lower latency).
+The egress server is the exit node: it receives traffic forwarded from the bridge, decapsulates the VLESS tunnel, and sends it to the open internet as `freedom` (direct). It also accepts direct VLESS connections from clients outside the censored region (or clients who choose to bypass the bridge for lower latency).
 
 The egress runs two independent VLESS inbounds on separate ports:
 
@@ -13,7 +13,7 @@ Both inbounds use Reality with `dest: "127.0.0.1:9443"` pointing to a local ngin
 
 ## Requirements
 
-- VPS outside Russia (Europe preferred for latency: Hetzner, Scaleway, OVH, Vultr Frankfurt/Amsterdam)
+- VPS outside the censored region (Europe preferred for latency: Hetzner, Scaleway, OVH, Vultr Frankfurt/Amsterdam)
 - Ubuntu 22.04+ or Debian 12+
 - Ports 443, 8443 available
 - A domain with an A record pointing directly to this server's IP (no CDN proxy)
